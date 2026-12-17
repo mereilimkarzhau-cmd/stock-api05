@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock API — учёт товаров на складе</title>
+<meta name="description" content="REST API для учёта товаров небольшого магазина: остатки, приход и расход, отчёты и выгрузка в Excel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23F5C400'/%3E%3Cpath d='M14 24 32 14l18 10v20L32 54 14 44z' fill='%23A87B4F' stroke='%231F2A36' stroke-width='3'/%3E%3Cpath d='M14 24l18 10 18-10M32 34v20' fill='none' stroke='%231F2A36' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --concrete: #E3E4DF;
+    --paper: #F7F7F4;
+    --ink: #1F2A36;
+    --ink-soft: #55606C;
+    --safety: #F5C400;
+    --kraft: #A87B4F;
+    --kraft-light: #C9A27A;
+    --alert: #D6452F;
+    --ok: #2E7D4F;
+    --display: "Unbounded", "Arial Black", sans-serif;
+    --body: "Golos Text", "Segoe UI", Arial, sans-serif;
+    --code: "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--concrete); color: var(--ink); font: 17px/1.6 var(--body); }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--safety); outline-offset: 3px; }
+  .wrap { width: min(1180px, 100% - 40px); margin-inline: auto; }
+
+  /* ---------- top bar ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; font: 800 18px/1 var(--display); text-decoration: none; }
+  .brand svg { width: 34px; height: 34px; }
+  .top nav { display: flex; gap: 26px; font-weight: 500; }
+  .top nav a { text-decoration: none; color: var(--ink-soft); }
+  .top nav a:hover { color: var(--ink); }
+
+  /* ---------- hero ---------- */
+  .hero { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 56px; align-items: start; padding: 48px 0 88px; }
+  h1 { font: 800 clamp(34px, 4.4vw, 58px)/1.08 var(--display); letter-spacing: -1px; margin: 0 0 24px; }
+  .lead { font-size: 19px; color: var(--ink-soft); max-width: 34em; margin: 0 0 32px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 15px 24px; border: 2px solid var(--ink); border-radius: 6px; background: var(--ink); color: var(--paper); font: 600 16px/1 var(--body); text-decoration: none; cursor: pointer; }
+  .btn:hover { background: #2c3a4a; }
+  .btn--light { background: transparent; color: var(--ink); }
+  .btn--light:hover { background: var(--paper); }
+  .hint { margin-top: 36px; padding-left: 16px; border-left: 4px solid var(--safety); color: var(--ink-soft); font-size: 15px; max-width: 30em; }
+
+  /* ---------- warehouse demo ---------- */
+  .demo { background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; box-shadow: 8px 8px 0 var(--ink); }
+  .demo__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 2px solid var(--ink); }
+  .demo__title { font: 500 14px/1.2 var(--display); }
+  .demo__value { font-size: 14px; color: var(--ink-soft); }
+  .demo__value strong { color: var(--ink); font-weight: 600; }
+  .shelves { padding: 6px 20px 0; }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 16px 0 10px; position: relative; }
+  .item::after { content: ""; position: absolute; left: -8px; right: -8px; bottom: 0; height: 7px; background: var(--kraft); border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); }
+  .item__name { font-weight: 600; line-height: 1.3; }
+  .item__sku { display: block; font: 400 12px/1.4 var(--code); color: var(--ink-soft); }
+  .item__controls { display: flex; gap: 6px; align-self: start; }
+  .item__controls button { padding: 7px 11px; border: 1.5px solid var(--ink); border-radius: 5px; background: var(--paper); color: var(--ink); font: 600 13px/1 var(--body); cursor: pointer; white-space: nowrap; }
+  .item__controls button:hover { background: var(--safety); }
+  .boxes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 3px; min-height: 26px; padding-bottom: 9px; }
+  .box { width: 15px; height: 15px; background: var(--kraft-light); border: 1.5px solid var(--kraft); border-radius: 2px; position: relative; }
+  .box::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(168,123,79,.55); }
+  .box.is-new { animation: drop .35s ease-out; }
+  @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
+  .count { margin-left: 10px; font: 600 14px/15px var(--code); }
+  .min { margin-left: 8px; font-size: 12px; color: var(--ink-soft); line-height: 15px; }
+  .item.is-low .count { background: var(--safety); padding: 0 6px; border-radius: 3px; }
+  .item.is-low::before { content: ""; position: absolute; left: -20px; top: 14px; bottom: 7px; width: 6px; background: repeating-linear-gradient(-45deg, var(--ink) 0 5px, var(--safety) 5px 10px); }
+
+  .console { display: grid; grid-template-columns: 1fr 1fr; border-top: 2px solid var(--ink); margin-top: 14px; }
+  .console > div { padding: 14px 20px 18px; min-width: 0; }
+  .console > div + div { border-left: 2px solid var(--ink); }
+  .console h3 { margin: 0 0 8px; font: 500 12px/1.2 var(--display); }
+  .console pre { margin: 0; font: 12.5px/1.55 var(--code); white-space: pre-wrap; word-break: break-word; }
+  .status { display: inline-block; padding: 1px 7px; border-radius: 3px; color: #fff; background: var(--ok); }
+  .status.is-error { background: var(--alert); }
+  .reorder { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .reorder li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #c8cac3; }
+  .reorder li span:last-child { font-family: var(--code); font-weight: 600; white-space: nowrap; }
+  .reorder .empty { color: var(--ink-soft); border: 0; }
+
+  /* ---------- sections ---------- */
+  section.block { padding: 88px 0; border-top: 2px solid var(--ink); }
+  h2 { font: 800 clamp(26px, 3vw, 38px)/1.15 var(--display); letter-spacing: -0.5px; margin: 0 0 36px; max-width: 22em; }
+
+  .features { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 64px; margin: 0; }
+  .features div { padding: 22px 0; border-top: 1.5px solid #b9bbb4; }
+  .features dt { font-weight: 600; font-size: 19px; margin-bottom: 4px; }
+  .features dd { margin: 0; color: var(--ink-soft); max-width: 32em; }
+
+  .api { width: 100%; border-collapse: collapse; background: var(--paper); border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; }
+  .api th, .api td { padding: 13px 18px; text-align: left; vertical-align: top; }
+  .api th { font: 500 12px/1.3 var(--display); border-bottom: 2px solid var(--ink); background: var(--concrete); }
+  .api td { border-bottom: 1px solid #dcddd7; }
+  .api tr:last-child td { border-bottom: 0; }
+  .api code { font: 500 14px/1.4 var(--code); }
+  .verb { display: inline-block; min-width: 64px; padding: 3px 0; border-radius: 4px; text-align: center; font: 600 12px/1.3 var(--code); border: 1.5px solid var(--ink); }
+  .verb--get { background: var(--paper); }
+  .verb--post { background: var(--safety); }
+  .verb--patch { background: var(--kraft-light); }
+  .verb--delete { background: var(--alert); color: #fff; border-color: var(--alert); }
+  .table-scroll { overflow-x: auto; }
+
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; counter-reset: step; max-width: 860px; }
+  .steps li { display: grid; grid-template-columns: 52px 1fr; gap: 18px; counter-increment: step; }
+  .steps li::before { content: counter(step); display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--ink); border-radius: 50%; background: var(--safety); font: 800 20px/1 var(--display); }
+  .steps p { margin: 4px 0 10px; font-weight: 600; }
+  .code { position: relative; background: var(--ink); color: #e9ecef; border-radius: 8px; }
+  .code pre { margin: 0; padding: 18px 20px; overflow-x: auto; font: 14px/1.6 var(--code); }
+  .code .c { color: #9aa7b4; }
+  .copy { position: absolute; top: 10px; right: 10px; padding: 6px 10px; border: 1px solid #56636f; border-radius: 4px; background: transparent; color: #cdd3d9; font: 500 12px/1 var(--body); cursor: pointer; }
+  .copy:hover { background: #2c3a4a; }
+
+  .stack { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .stack li { padding: 10px 18px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); font-weight: 600; }
+
+  footer { padding: 36px 0 48px; border-top: 2px solid var(--ink); color: var(--ink-soft); font-size: 15px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 24px; }
+    .features { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    .top nav { display: none; }
+    .console { grid-template-columns: 1fr; }
+    .console > div + div { border-left: 0; border-top: 2px solid var(--ink); }
+    .item { grid-template-columns: 1fr; }
+    .item__controls { order: 3; }
+    .demo { box-shadow: 5px 5px 0 var(--ink); }
+    section.block { padding: 64px 0; }
+    .api th:nth-child(3), .api td:nth-child(3) { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .box.is-new { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="#">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="10" fill="#F5C400"/><path d="M14 24 32 14l18 10v20L32 54 14 44z" fill="#A87B4F" stroke="#1F2A36" stroke-width="3"/><path d="M14 24l18 10 18-10M32 34v20" fill="none" stroke="#1F2A36" stroke-width="3"/></svg>
+    Stock API
+  </a>
+  <nav>
+    <a href="#features">Возможности</a>
+    <a href="#api">Запросы</a>
+    <a href="#start">Запуск</a>
+    <a class="js-repo" href="#">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <h1>Склад, который сам скажет, что пора дозаказать</h1>
+      <p class="lead">REST API для учёта товаров небольшого магазина: остатки, приход и расход, отчёты и выгрузка в Excel. Подключается к сайту, боту или кассе.</p>
+      <div class="actions">
+        <a class="btn js-repo" href="#start">Открыть код</a>
+        <a class="btn btn--light" href="#start">Как запустить</a>
+      </div>
+      <p class="hint">Это живая модель склада. Продайте несколько товаров: когда остаток опустится до минимума, товар попадёт в список на дозаказ, а внизу будет виден запрос к API.</p>
+    </div>
+
+    <div class="demo" aria-label="Демонстрация работы склада">
+      <div class="demo__head">
+        <span class="demo__title">Склад магазина</span>
+        <span class="demo__value">Стоимость остатков: <strong id="total-value">—</strong></span>
+      </div>
+      <div class="shelves" id="shelves"></div>
+      <div class="console">
+        <div>
+          <h3>Запрос к API</h3>
+          <pre id="request">Нажмите «Продать» или «Приход»</pre>
+        </div>
+        <div>
+          <h3>Пора дозаказать</h3>
+          <ul class="reorder" id="reorder"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="block" id="features">
+    <div class="wrap">
+      <h2>Что умеет</h2>
+      <dl class="features">
+        <div><dt>Каталог товаров</dt><dd>Артикул, название, цена и минимальный остаток. Поиск по названию и артикулу.</dd></div>
+        <div><dt>Приход и расход</dt><dd>Каждое движение сохраняется в истории, остаток пересчитывается сам. Продать больше, чем лежит на складе, не получится.</dd></div>
+        <div><dt>Список на дозаказ</dt><dd>Товары, которые дошли до минимального остатка, с количеством, которого не хватает.</dd></div>
+        <div><dt>Сводка по складу</dt><dd>Сколько позиций, сколько единиц и на какую сумму товара лежит прямо сейчас.</dd></div>
+        <div><dt>Выгрузка в Excel</dt><dd>Остатки одним файлом CSV — открывается в Excel и Google Таблицах без кракозябр.</dd></div>
+        <div><dt>Документация в браузере</dt><dd>После запуска на странице /docs можно попробовать любой запрос без программирования.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="block" id="api">
+    <div class="wrap">
+      <h2>Запросы</h2>
+      <div class="table-scroll">
+        <table class="api">
+          <thead><tr><th>Метод</th><th>Адрес</th><th>Что делает</th></tr></thead>
+          <tbody>
+            <tr><td><span class="verb verb--get">GET</span></td><td><code>/products</code></td><td>Список товаров, поиск через <code>?search=</code></td></tr>
+            <tr><td><span class="verb verb--post">POST</span></td><td><code>/products</code></td><td>Добавить товар</td></tr>
+            <tr><td><span class="verb verb--patch">PATCH</span></td><td><code>/products/{id}</code></td><td>Изменить название, цену или минимум</td></tr>
+            <tr><td><span class="verb verb--delete">DELETE</span></td><td><code>/products/{id}</code></td><td>Удалить товар</td></tr>
+            <tr><td><span class="verb verb--post">POST</span></td><td><code>/movements</code></td><td>Приход или расход товара</td></tr>
+            <tr><td><span class="verb verb--get">GET</span></td><td><code>/movements</code></td><td>История движений</td></tr>
+            <tr><td><span class="verb verb--get">GET</span></td><td><code>/reports/low-stock</code></td><td>Что пора дозаказать</td></tr>
+            <tr><td><span class="verb verb--get">GET</span></td><td><code>/reports/summary</code></td><td>Сводка по складу</td></tr>
+            <tr><td><span class="verb verb--get">GET</span></td><td><code>/export/products.csv</code></td><td>Остатки в CSV для Excel</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="start">
+    <div class="wrap">
+      <h2>Запуск на своём компьютере</h2>
+      <ol class="steps">
+        <li>
+          <div>
+            <p>Скачайте код и установите зависимости (нужен Python 3.11 или новее)</p>
+            <div class="code"><button class="copy" type="button">Копировать</button><pre>python -m venv .venv
+.venv\Scripts\activate        <span class="c"># на Mac и Linux: source .venv/bin/activate</span>
+pip install -r requirements.txt</pre></div>
+          </div>
+        </li>
+        <li>
+          <div>
+            <p>Запустите сервер</p>
+            <div class="code"><button class="copy" type="button">Копировать</button><pre>uvicorn app.main:app --reload</pre></div>
+          </div>
+        </li>
+        <li>
+          <div>
+            <p>Откройте документацию и попробуйте запросы</p>
+            <div class="code"><button class="copy" type="button">Копировать</button><pre>http://127.0.0.1:8000/docs</pre></div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>На чём сделано</h2>
+      <ul class="stack">
+        <li>Python 3.11+</li><li>FastAPI</li><li>Pydantic v2</li><li>SQLite</li><li>pytest</li><li>Docker</li><li>GitHub Actions</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Stock API — учебный проект для малого бизнеса</span>
+    <a class="js-repo" href="#">Исходный код на GitHub</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // Ссылка на репозиторий: определяется по адресу GitHub Pages (логин.github.io/репозиторий)
+  var host = location.hostname.match(/^([^.]+)\.github\.io$/);
+  var repo = location.pathname.split("/").filter(Boolean)[0];
+  document.querySelectorAll(".js-repo").forEach(function (a) {
+    if (host && repo) a.href = "https://github.com/" + host[1] + "/" + repo;
+    else if (a.closest("nav") || a.closest("footer")) a.style.display = "none";
+  });
+
+  // ---------- Модель склада ----------
+  var products = [
+    { id: 1, sku: "MUG-01", name: "Кружка керамическая", price: 1500, quantity: 9, min_quantity: 4 },
+    { id: 2, sku: "TEA-GRN", name: "Чай зелёный, 100 г", price: 2200, quantity: 5, min_quantity: 4 },
+    { id: 3, sku: "TSHIRT-BLK-M", name: "Футболка чёрная, M", price: 4990, quantity: 14, min_quantity: 5 },
+    { id: 4, sku: "NOTE-A5", name: "Блокнот A5", price: 1200, quantity: 3, min_quantity: 3 }
+  ];
+  var nextMovementId = 128;
+  var money = new Intl.NumberFormat("ru-RU");
+  var shelves = document.getElementById("shelves");
+  var requestEl = document.getElementById("request");
+  var reorderEl = document.getElementById("reorder");
+
+  function isLow(p) { return p.min_quantity > 0 && p.quantity <= p.min_quantity; }
+
+  function render(changedId, added) {
+    shelves.innerHTML = products.map(function (p) {
+      var boxes = "";
+      for (var i = 0; i < p.quantity; i++) {
+        var fresh = p.id === changedId && i >= p.quantity - added;
+        boxes += '<span class="box' + (fresh ? " is-new" : "") + '"></span>';
+      }
+      return '<div class="item' + (isLow(p) ? " is-low" : "") + '">' +
+        '<div><span class="item__name">' + p.name + '</span><span class="item__sku">' + p.sku + " · " + money.format(p.price) + " ₸</span></div>" +
+        '<div class="item__controls">' +
+          '<button type="button" data-id="' + p.id + '" data-kind="out" aria-label="Продать 1: ' + p.name + '">Продать 1</button>' +
+          '<button type="button" data-id="' + p.id + '" data-kind="in" aria-label="Приход 10: ' + p.name + '">Приход +10</button>' +
+        "</div>" +
+        '<div class="boxes">' + boxes + '<span class="count">' + p.quantity + ' шт</span><span class="min">мин. ' + p.min_quantity + "</span></div>" +
+      "</div>";
+    }).join("");
+
+    var low = products.filter(isLow).sort(function (a, b) {
+      return (b.min_quantity - b.quantity) - (a.min_quantity - a.quantity);
+    });
+    reorderEl.innerHTML = low.length
+      ? low.map(function (p) { return "<li><span>" + p.name + "</span><span>" + p.quantity + " / " + p.min_quantity + "</span></li>"; }).join("")
+      : '<li class="empty">Всего хватает</li>';
+
+    var total = products.reduce(function (s, p) { return s + p.price * p.quantity; }, 0);
+    document.getElementById("total-value").textContent = money.format(total) + " ₸";
+  }
+
+  function json(obj) { return JSON.stringify(obj, null, 2); }
+
+  shelves.addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    var p = products.find(function (x) { return x.id === Number(btn.dataset.id); });
+    var kind = btn.dataset.kind;
+    var qty = kind === "in" ? 10 : 1;
+    var body = { product_id: p.id, kind: kind, quantity: qty };
+    if (kind === "in") body.comment = "Поставка";
+
+    var head = "POST /movements\n" + json(body) + "\n\n";
+    if (kind === "out" && p.quantity < qty) {
+      requestEl.innerHTML = head + '<span class="status is-error">409 Conflict</span>\n' +
+        json({ detail: "Not enough stock: available " + p.quantity + ", requested " + qty });
+      return;
+    }
+    p.quantity += kind === "in" ? qty : -qty;
+    requestEl.innerHTML = head + '<span class="status">201 Created</span>\n' +
+      json({ id: nextMovementId++, product_id: p.id, kind: kind, quantity: qty });
+    render(p.id, kind === "in" ? qty : 0);
+  });
+
+  // ---------- Кнопки «Копировать» ----------
+  document.querySelectorAll(".copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.nextElementSibling.innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        b.textContent = "Скопировано";
+        setTimeout(function () { b.textContent = "Копировать"; }, 1500);
+      });
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
